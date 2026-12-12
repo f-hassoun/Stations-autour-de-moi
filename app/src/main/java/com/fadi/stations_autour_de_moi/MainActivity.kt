@@ -17,12 +17,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -41,6 +44,7 @@ import io.github.dellisd.spatialk.geojson.FeatureCollection
 import io.github.dellisd.spatialk.geojson.Point
 import io.github.dellisd.spatialk.geojson.Position
 import org.maplibre.compose.camera.CameraPosition
+import org.maplibre.compose.camera.CameraMoveReason
 import org.maplibre.compose.camera.rememberCameraState
 import org.maplibre.compose.expressions.dsl.const
 import org.maplibre.compose.layers.CircleLayer
@@ -97,6 +101,29 @@ private fun StationsMap(
     val camera = rememberCameraState(
         CameraPosition(target = Position(longitude = 2.361, latitude = 48.8555), zoom = 13.0),
     )
+    val locationControls = rememberMapLocation()
+    val location = locationControls.location
+    val userPosition = (location as? MapLocation.Available)?.let {
+        Position(longitude = it.longitude, latitude = it.latitude)
+    }
+    val userPoint = remember(userPosition) {
+        GeoJsonData.Features(
+            FeatureCollection(listOfNotNull(userPosition?.let { Feature(geometry = Point(it)) })),
+        )
+    }
+    var followsPosition by rememberSaveable { mutableStateOf(true) }
+
+    LaunchedEffect(camera) {
+        snapshotFlow { camera.isCameraMoving && camera.moveReason == CameraMoveReason.GESTURE }
+            .collect { gestureInProgress ->
+                if (gestureInProgress) followsPosition = false
+            }
+    }
+    LaunchedEffect(userPosition, followsPosition) {
+        if (followsPosition && userPosition != null) {
+            camera.position = camera.position.copy(target = userPosition)
+        }
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         Column(
@@ -105,7 +132,14 @@ private fun StationsMap(
         ) {
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
             Text(
-                stringResource(R.string.map_subtitle),
+                stringResource(
+                    when (location) {
+                        MapLocation.PermissionRequired -> R.string.location_permission_required
+                        MapLocation.Searching -> R.string.location_searching
+                        MapLocation.Unavailable -> R.string.location_disabled
+                        is MapLocation.Available -> R.string.map_subtitle
+                    },
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -138,6 +172,15 @@ private fun StationsMap(
                             }
                         },
                     )
+                    val locationSource = rememberGeoJsonSource(userPoint)
+                    CircleLayer(
+                        id = "phone-location",
+                        source = locationSource,
+                        color = const(Color(0xFF1565C0)),
+                        radius = const(8.dp),
+                        strokeColor = const(Color.White),
+                        strokeWidth = const(3.dp),
+                    )
                 }
             }
 
@@ -162,6 +205,36 @@ private fun StationsMap(
                     }
                 }
                 MapStatus.Ready -> Unit
+            }
+
+            val locationButtonModifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = 40.dp)
+            when (location) {
+                MapLocation.PermissionRequired -> FilledTonalButton(
+                    onClick = locationControls.requestPermission,
+                    modifier = locationButtonModifier,
+                ) {
+                    Text(stringResource(R.string.location_enable))
+                }
+                MapLocation.Unavailable -> FilledTonalButton(
+                    onClick = locationControls.openLocationSettings,
+                    modifier = locationButtonModifier,
+                ) {
+                    Text(stringResource(R.string.location_settings))
+                }
+                is MapLocation.Available -> FilledTonalButton(
+                    onClick = {
+                        camera.position = camera.position.copy(
+                            target = Position(longitude = location.longitude, latitude = location.latitude),
+                        )
+                        followsPosition = true
+                    },
+                    modifier = locationButtonModifier,
+                ) {
+                    Text(stringResource(R.string.location_recenter))
+                }
+                MapLocation.Searching -> Unit
             }
         }
 

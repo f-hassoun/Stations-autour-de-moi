@@ -1,6 +1,12 @@
 <resources>
     <string name="app_name">Stations autour de moi</string>
     <string name="map_subtitle">Trois stations à explorer à Paris</string>
+    <string name="location_permission_required">Autorisez la localisation pour voir votre position.</string>
+    <string name="location_searching">Recherche de votre position…</string>
+    <string name="location_disabled">La localisation du téléphone est indisponible.</string>
+    <string name="location_enable">Autoriser la localisation</string>
+    <string name="location_settings">Réglages de localisation</string>
+    <string name="location_recenter">Me recentrer</string>
     <string name="map_error">Impossible de charger le fond de carte.</string>
     <string name="map_retry">Réessayer</string>
     <string name="back_to_map">Retour à la carte</string>
