@@ -1,6 +1,9 @@
 <resources>
     <string name="app_name">Stations autour de moi</string>
-    <string name="map_subtitle">Trois stations à explorer à Paris</string>
+    <string name="map_subtitle">Métro, RER et Transilien en Île-de-France</string>
+    <string name="station_data_credit">Données © Île-de-France Mobilités · ODbL</string>
+    <string name="catalog_error">Impossible de charger le catalogue des stations.</string>
+    <string name="catalog_empty">Le catalogue ne contient aucune station.</string>
     <string name="location_permission_required">Autorisez la localisation pour voir votre position.</string>
     <string name="location_searching">Recherche de votre position…</string>
     <string name="location_disabled">La localisation du téléphone est indisponible.</string>
@@ -10,5 +13,10 @@
     <string name="map_error">Impossible de charger le fond de carte.</string>
     <string name="map_retry">Réessayer</string>
     <string name="back_to_map">Retour à la carte</string>
+    <string name="back_to_station">Retour à la fiche précédente</string>
     <string name="served_lines">Lignes desservies</string>
+    <string name="same_interchange">Dans le même pôle d’échange</string>
+    <string name="line_metro">Métro %1$s</string>
+    <string name="line_rer">RER %1$s</string>
+    <string name="line_transilien">Transilien %1$s</string>
 </resources>

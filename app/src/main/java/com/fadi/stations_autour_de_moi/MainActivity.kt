@@ -5,17 +5,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -36,6 +34,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.fadi.stations_autour_de_moi.ui.theme.StationsautourdemoiTheme
@@ -43,8 +43,10 @@ import io.github.dellisd.spatialk.geojson.Feature
 import io.github.dellisd.spatialk.geojson.FeatureCollection
 import io.github.dellisd.spatialk.geojson.Point
 import io.github.dellisd.spatialk.geojson.Position
-import org.maplibre.compose.camera.CameraPosition
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.maplibre.compose.camera.CameraMoveReason
+import org.maplibre.compose.camera.CameraPosition
 import org.maplibre.compose.camera.rememberCameraState
 import org.maplibre.compose.expressions.dsl.const
 import org.maplibre.compose.layers.CircleLayer
@@ -68,31 +70,67 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun StationsApp() {
-    var selectedStationId by rememberSaveable { mutableStateOf<String?>(null) }
-    val selectedStation = demoStations.find { it.id == selectedStationId }
+    val context = LocalContext.current.applicationContext
+    var catalogAttempt by rememberSaveable { mutableStateOf(0) }
+    val catalogResult by produceState<Result<StationCatalog>?>(null, context, catalogAttempt) {
+        value = null
+        value = withContext(Dispatchers.IO) { runCatching { loadStationCatalog(context) } }
+    }
+    val catalog = catalogResult?.getOrNull()
+    var stationHistory by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    val selectedStation = catalog?.byId?.get(stationHistory.lastOrNull())
     val screenState = rememberSaveableStateHolder()
+    val openStation: (String) -> Unit = { stationId ->
+        stationHistory = ArrayList(stationHistory + stationId)
+    }
+    val backFromStation: () -> Unit = {
+        stationHistory = ArrayList(stationHistory.dropLast(1))
+    }
 
     Scaffold { innerPadding ->
-        if (selectedStation == null) {
+        if (catalog == null || catalog.stations.isEmpty()) {
+            Box(Modifier.padding(innerPadding).fillMaxSize(), contentAlignment = Alignment.Center) {
+                when {
+                    catalogResult == null -> CircularProgressIndicator()
+                    catalog == null -> Column(
+                        modifier = Modifier.padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(stringResource(R.string.catalog_error))
+                        TextButton(onClick = { catalogAttempt++ }) {
+                            Text(stringResource(R.string.map_retry))
+                        }
+                    }
+                    else -> Text(stringResource(R.string.catalog_empty))
+                }
+            }
+        } else if (selectedStation == null) {
             screenState.SaveableStateProvider("map") {
                 StationsMap(
-                    onStationSelected = { selectedStationId = it },
+                    stations = catalog.stations,
+                    onStationSelected = openStation,
                     modifier = Modifier.padding(innerPadding),
                 )
             }
         } else {
-            BackHandler { selectedStationId = null }
-            StationDetails(
-                station = selectedStation,
-                onBack = { selectedStationId = null },
-                modifier = Modifier.padding(innerPadding),
-            )
+            BackHandler(onBack = backFromStation)
+            key(selectedStation.id) {
+                StationDetails(
+                    station = selectedStation,
+                    connections = catalog.connectionsFor(selectedStation),
+                    hasPreviousStation = stationHistory.size > 1,
+                    onStationSelected = openStation,
+                    onBack = backFromStation,
+                    modifier = Modifier.padding(innerPadding),
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun StationsMap(
+    stations: List<Station>,
     onStationSelected: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -109,6 +147,17 @@ private fun StationsMap(
     val userPoint = remember(userPosition) {
         GeoJsonData.Features(
             FeatureCollection(listOfNotNull(userPosition?.let { Feature(geometry = Point(it)) })),
+        )
+    }
+    val stationPoints = remember(stations) {
+        GeoJsonData.Features(
+            FeatureCollection(
+                stations.map { station ->
+                    Feature(
+                        geometry = Point(Position(longitude = station.longitude, latitude = station.latitude)),
+                    ).apply { setStringProperty("stationId", station.id) }
+                },
+            ),
         )
     }
     var followsPosition by rememberSaveable { mutableStateOf(true) }
@@ -154,14 +203,14 @@ private fun StationsMap(
                     onMapLoadFailed = { mapStatus = MapStatus.Failed },
                     onMapLoadFinished = { mapStatus = MapStatus.Ready },
                 ) {
-                    val source = rememberGeoJsonSource(demoStationPoints)
+                    val source = rememberGeoJsonSource(stationPoints)
                     CircleLayer(
-                        id = "demo-stations",
+                        id = "stations",
                         source = source,
                         color = const(Color(0xFF00685E)),
-                        radius = const(13.dp),
+                        radius = const(6.dp),
                         strokeColor = const(Color.White),
-                        strokeWidth = const(3.dp),
+                        strokeWidth = const(2.dp),
                         onClick = { features ->
                             val stationId = features.firstOrNull()?.getStringProperty("stationId")
                             if (stationId == null) {
@@ -238,26 +287,24 @@ private fun StationsMap(
             }
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        val uriHandler = LocalUriHandler.current
+        TextButton(
+            onClick = {
+                uriHandler.openUri("https://data.iledefrance-mobilites.fr/explore/dataset/arrets-lignes/")
+            },
+            modifier = Modifier.align(Alignment.CenterHorizontally),
         ) {
-            for (station in demoStations) {
-                AssistChip(
-                    onClick = { onStationSelected(station.id) },
-                    label = { Text(station.name) },
-                )
-            }
+            Text(stringResource(R.string.station_data_credit))
         }
     }
 }
 
 @Composable
 private fun StationDetails(
-    station: DemoStation,
+    station: Station,
+    connections: List<Station>,
+    hasPreviousStation: Boolean,
+    onStationSelected: (String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -269,59 +316,30 @@ private fun StationDetails(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         TextButton(onClick = onBack) {
-            Text(stringResource(R.string.back_to_map))
+            Text(stringResource(if (hasPreviousStation) R.string.back_to_station else R.string.back_to_map))
         }
         Text(station.name, style = MaterialTheme.typography.headlineMedium)
-        Text(
-            station.operators,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyLarge,
-        )
         Text(stringResource(R.string.served_lines), style = MaterialTheme.typography.titleMedium)
-        Text(station.lines, style = MaterialTheme.typography.bodyLarge)
+        station.lines.forEach { line ->
+            val label = when (line.mode) {
+                StationMode.METRO -> R.string.line_metro
+                StationMode.RER -> R.string.line_rer
+                StationMode.TRANSILIEN -> R.string.line_transilien
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(stringResource(label, line.name), style = MaterialTheme.typography.bodyLarge)
+                Text(line.operators, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (connections.isNotEmpty()) {
+            Text(stringResource(R.string.same_interchange), style = MaterialTheme.typography.titleMedium)
+            for (connection in connections) {
+                TextButton(onClick = { onStationSelected(connection.id) }) {
+                    Text(connection.name)
+                }
+            }
+        }
     }
 }
 
 private enum class MapStatus { Loading, Ready, Failed }
-
-private data class DemoStation(
-    val id: String,
-    val name: String,
-    val position: Position,
-    val operators: String,
-    val lines: String,
-)
-
-private val demoStations = listOf(
-    DemoStation(
-        id = "chatelet-les-halles",
-        name = "Châtelet – Les Halles",
-        position = Position(longitude = 2.3469765, latitude = 48.8617450),
-        operators = "RATP · SNCF",
-        lines = "RER A, B et D",
-    ),
-    DemoStation(
-        id = "republique",
-        name = "République",
-        position = Position(longitude = 2.3638, latitude = 48.8675),
-        operators = "RATP",
-        lines = "Métros 3, 5, 8, 9 et 11",
-    ),
-    DemoStation(
-        id = "gare-de-lyon",
-        name = "Gare de Lyon",
-        position = Position(longitude = 2.3763657, latitude = 48.8434021),
-        operators = "RATP · SNCF",
-        lines = "RER A et D · Transilien R",
-    ),
-)
-
-private val demoStationPoints = GeoJsonData.Features(
-    FeatureCollection(
-        demoStations.map { station ->
-            Feature(geometry = Point(station.position)).apply {
-                setStringProperty("stationId", station.id)
-            }
-        },
-    ),
-)
