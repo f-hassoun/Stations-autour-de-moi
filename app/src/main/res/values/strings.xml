@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Stations autour de moi</string>
+    <string name="map_subtitle">Trois stations à explorer à Paris</string>
+    <string name="map_error">Impossible de charger le fond de carte.</string>
+    <string name="map_retry">Réessayer</string>
+    <string name="back_to_map">Retour à la carte</string>
+    <string name="served_lines">Lignes desservies</string>
+</resources>
