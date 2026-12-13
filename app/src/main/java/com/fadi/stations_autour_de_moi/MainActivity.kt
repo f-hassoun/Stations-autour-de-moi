@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.fadi.stations_autour_de_moi.ui.theme.StationsautourdemoiTheme
@@ -45,6 +46,7 @@ import io.github.dellisd.spatialk.geojson.Point
 import io.github.dellisd.spatialk.geojson.Position
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 import org.maplibre.compose.camera.CameraMoveReason
 import org.maplibre.compose.camera.CameraPosition
 import org.maplibre.compose.camera.rememberCameraState
@@ -78,6 +80,7 @@ private fun StationsApp() {
     }
     val catalog = catalogResult?.getOrNull()
     var stationHistory by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var detailOrigin by rememberSaveable { mutableStateOf<DoubleArray?>(null) }
     val selectedStation = catalog?.byId?.get(stationHistory.lastOrNull())
     val screenState = rememberSaveableStateHolder()
     val openStation: (String) -> Unit = { stationId ->
@@ -108,7 +111,10 @@ private fun StationsApp() {
             screenState.SaveableStateProvider("map") {
                 StationsMap(
                     stations = catalog.stations,
-                    onStationSelected = openStation,
+                    onStationSelected = { stationId, location ->
+                        detailOrigin = location?.let { doubleArrayOf(it.latitude, it.longitude) }
+                        openStation(stationId)
+                    },
                     modifier = Modifier.padding(innerPadding),
                 )
             }
@@ -118,6 +124,9 @@ private fun StationsApp() {
                 StationDetails(
                     station = selectedStation,
                     connections = catalog.connectionsFor(selectedStation),
+                    distanceMeters = detailOrigin?.let { (latitude, longitude) ->
+                        selectedStation.distanceFrom(latitude, longitude)
+                    },
                     hasPreviousStation = stationHistory.size > 1,
                     onStationSelected = openStation,
                     onBack = backFromStation,
@@ -131,7 +140,7 @@ private fun StationsApp() {
 @Composable
 private fun StationsMap(
     stations: List<Station>,
-    onStationSelected: (String) -> Unit,
+    onStationSelected: (String, MapLocation.Available?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var mapStatus by remember { mutableStateOf(MapStatus.Loading) }
@@ -141,7 +150,8 @@ private fun StationsMap(
     )
     val locationControls = rememberMapLocation()
     val location = locationControls.location
-    val userPosition = (location as? MapLocation.Available)?.let {
+    val availableLocation = location as? MapLocation.Available
+    val userPosition = availableLocation?.let {
         Position(longitude = it.longitude, latitude = it.latitude)
     }
     val userPoint = remember(userPosition) {
@@ -149,10 +159,17 @@ private fun StationsMap(
             FeatureCollection(listOfNotNull(userPosition?.let { Feature(geometry = Point(it)) })),
         )
     }
-    val stationPoints = remember(stations) {
+    val visibleStations = remember(stations, availableLocation) {
+        if (availableLocation == null) {
+            stations
+        } else {
+            stations.withinNearbyRadius(availableLocation.latitude, availableLocation.longitude)
+        }
+    }
+    val stationPoints = remember(visibleStations) {
         GeoJsonData.Features(
             FeatureCollection(
-                stations.map { station ->
+                visibleStations.map { station ->
                     Feature(
                         geometry = Point(Position(longitude = station.longitude, latitude = station.latitude)),
                     ).apply { setStringProperty("stationId", station.id) }
@@ -181,14 +198,19 @@ private fun StationsMap(
         ) {
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
             Text(
-                stringResource(
-                    when (location) {
-                        MapLocation.PermissionRequired -> R.string.location_permission_required
-                        MapLocation.Searching -> R.string.location_searching
-                        MapLocation.Unavailable -> R.string.location_disabled
-                        is MapLocation.Available -> R.string.map_subtitle
-                    },
-                ),
+                when (location) {
+                    MapLocation.PermissionRequired -> stringResource(R.string.location_permission_required)
+                    MapLocation.Searching -> stringResource(R.string.location_searching)
+                    MapLocation.Unavailable -> stringResource(R.string.location_disabled)
+                    is MapLocation.Available -> if (visibleStations.isEmpty()) {
+                        stringResource(R.string.nearby_stations_empty, NEARBY_RADIUS_KILOMETERS)
+                    } else {
+                        pluralStringResource(
+                            R.plurals.nearby_stations,
+                            visibleStations.size, visibleStations.size, NEARBY_RADIUS_KILOMETERS,
+                        )
+                    }
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -216,7 +238,7 @@ private fun StationsMap(
                             if (stationId == null) {
                                 ClickResult.Pass
                             } else {
-                                onStationSelected(stationId)
+                                onStationSelected(stationId, availableLocation)
                                 ClickResult.Consume
                             }
                         },
@@ -303,6 +325,7 @@ private fun StationsMap(
 private fun StationDetails(
     station: Station,
     connections: List<Station>,
+    distanceMeters: Double?,
     hasPreviousStation: Boolean,
     onStationSelected: (String) -> Unit,
     onBack: () -> Unit,
@@ -319,6 +342,15 @@ private fun StationDetails(
             Text(stringResource(if (hasPreviousStation) R.string.back_to_station else R.string.back_to_map))
         }
         Text(station.name, style = MaterialTheme.typography.headlineMedium)
+        Text(
+            when {
+                distanceMeters == null -> stringResource(R.string.station_distance_unavailable)
+                distanceMeters.roundToInt() < 1_000 ->
+                    stringResource(R.string.station_distance_meters, distanceMeters.roundToInt())
+                else -> stringResource(R.string.station_distance_kilometers, distanceMeters / 1_000)
+            },
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Text(stringResource(R.string.served_lines), style = MaterialTheme.typography.titleMedium)
         station.lines.forEach { line ->
             val label = when (line.mode) {

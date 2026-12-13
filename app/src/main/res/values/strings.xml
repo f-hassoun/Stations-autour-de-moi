@@ -1,6 +1,10 @@
 <resources>
     <string name="app_name">Stations autour de moi</string>
-    <string name="map_subtitle">Métro, RER et Transilien en Île-de-France</string>
+    <plurals name="nearby_stations">
+        <item quantity="one">%1$d station dans un rayon de %2$d km</item>
+        <item quantity="other">%1$d stations dans un rayon de %2$d km</item>
+    </plurals>
+    <string name="nearby_stations_empty">Aucune station dans un rayon de %1$d km.</string>
     <string name="station_data_credit">Données © Île-de-France Mobilités · ODbL</string>
     <string name="catalog_error">Impossible de charger le catalogue des stations.</string>
     <string name="catalog_empty">Le catalogue ne contient aucune station.</string>
@@ -15,6 +19,9 @@
     <string name="back_to_map">Retour à la carte</string>
     <string name="back_to_station">Retour à la fiche précédente</string>
     <string name="served_lines">Lignes desservies</string>
+    <string name="station_distance_meters">%1$d m à vol d’oiseau</string>
+    <string name="station_distance_kilometers">%1$.1f km à vol d’oiseau</string>
+    <string name="station_distance_unavailable">Distance indisponible sans votre position.</string>
     <string name="same_interchange">Dans le même pôle d’échange</string>
     <string name="line_metro">Métro %1$s</string>
     <string name="line_rer">RER %1$s</string>
