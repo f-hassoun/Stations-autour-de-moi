@@ -14,11 +14,12 @@
     <string name="location_enable">Autoriser la localisation</string>
     <string name="location_settings">Réglages de localisation</string>
     <string name="location_recenter">Me recentrer</string>
-    <string name="map_error">Impossible de charger le fond de carte.</string>
+    <string name="map_local_plan">Fond de carte indisponible. Plan des stations affiché.</string>
     <string name="map_retry">Réessayer</string>
     <string name="back_to_map">Retour à la carte</string>
     <string name="back_to_station">Retour à la fiche précédente</string>
     <string name="served_lines">Lignes desservies</string>
+    <string name="station_no_lines">Aucune ligne renseignée.</string>
     <string name="station_distance_meters">%1$d m à vol d’oiseau</string>
     <string name="station_distance_kilometers">%1$.1f km à vol d’oiseau</string>
     <string name="station_distance_unavailable">Distance indisponible sans votre position.</string>

@@ -2,10 +2,7 @@ package com.fadi.stations_autour_de_moi.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val Purple80 = Color(0xFFD0BCFF)
-val PurpleGrey80 = Color(0xFFCCC2DC)
-val Pink80 = Color(0xFFEFB8C8)
-
-val Purple40 = Color(0xFF6650a4)
-val PurpleGrey40 = Color(0xFF625b71)
-val Pink40 = Color(0xFF7D5260)
+internal val StationMarkerLight = Color(0xFF00685E)
+internal val StationMarkerDark = Color(0xFF79D9C6)
+internal val PositionMarkerLight = Color(0xFF185BC6)
+internal val PositionMarkerDark = Color(0xFF77AEFF)

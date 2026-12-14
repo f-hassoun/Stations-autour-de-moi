@@ -14,9 +14,12 @@ internal data class Station(
 )
 
 internal data class StationLine(
+    val id: String,
     val mode: StationMode,
     val name: String,
     val operators: String,
+    val backgroundRgb: Int?,
+    val foregroundRgb: Int?,
 )
 
 internal enum class StationMode { METRO, RER, TRANSILIEN }
@@ -44,7 +47,8 @@ internal fun loadStationCatalog(context: Context): StationCatalog {
             val linesByStation = mutableMapOf<String, MutableList<StationLine>>()
             database.rawQuery(
                 """
-                SELECT station_lines.station_id, lines.mode, lines.name, lines.operators
+                SELECT station_lines.station_id, lines.id, lines.mode, lines.name, lines.operators,
+                    lines.background_rgb, lines.foreground_rgb
                 FROM station_lines JOIN lines ON lines.id = station_lines.line_id
                 ORDER BY lines.mode, CAST(lines.name AS INTEGER), lines.name
                 """.trimIndent(),
@@ -52,9 +56,12 @@ internal fun loadStationCatalog(context: Context): StationCatalog {
             ).use { cursor ->
                 while (cursor.moveToNext()) {
                     val line = StationLine(
-                        mode = StationMode.valueOf(cursor.getString(1)),
-                        name = cursor.getString(2),
-                        operators = cursor.getString(3),
+                        id = cursor.getString(1),
+                        mode = StationMode.valueOf(cursor.getString(2)),
+                        name = cursor.getString(3),
+                        operators = cursor.getString(4),
+                        backgroundRgb = if (cursor.isNull(5)) null else cursor.getInt(5),
+                        foregroundRgb = if (cursor.isNull(6)) null else cursor.getInt(6),
                     )
                     linesByStation.getOrPut(cursor.getString(0)) { mutableListOf() }.add(line)
                 }
